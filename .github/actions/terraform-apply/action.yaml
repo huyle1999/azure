@@ -1,4 +1,4 @@
-name: "Terraform Plan"
+name: "Terraform Apply"
 inputs:
   module:
     required: true
@@ -11,16 +11,14 @@ runs:
   using: "composite"
   steps:
     - name: Setup Terraform
-      uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616cedab698847 # v3.1.2
+      uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
       with:
         terraform_version: "1.10.0"
 
-    - name: Terraform Format & Validate & Plan
+    - name: Terraform Apply
       shell: bash
       working-directory: ${{ inputs.module }}
       run: |
-        terraform fmt -check -recursive
         terraform init
         terraform workspace select ${{ inputs.workspace }} || terraform workspace new ${{ inputs.workspace }}
-        terraform validate
-        terraform plan -no-color -out=tfplan
+        terraform apply -auto-approve

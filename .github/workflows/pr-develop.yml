@@ -2,7 +2,7 @@ name: PULL REQUEST - develop
 
 on:
   pull_request:
-    branches: [develop]
+    branches: azure
 
 permissions:
   id-token: write

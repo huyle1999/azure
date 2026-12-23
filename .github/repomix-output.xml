@@ -41,416 +41,199 @@ The content is organized as follows:
 
 <directory_structure>
 workflows/
-  aws-oidc-test.yml
-  terraform-apply.yml
-  terraform-destroy.yml
-  terraform-pr.yml
+  terraform-apply/
+    action.yaml
+  terraform-plan/
+    action.yml
+  azure-oidc.yml
+  call-terraform.yaml
+  pr-develop.yml
+  push-develop.yaml
 </directory_structure>
 
 <files>
 This section contains the contents of the repository's files.
 
-<file path="workflows/aws-oidc-test.yml">
-name: AWS OIDC Authentication Test
+<file path="workflows/terraform-apply/action.yaml">
+name: "Terraform Apply"
+inputs:
+  module:
+    required: true
+    type: string
+  workspace:
+    required: true
+    type: string
 
-on:
-  workflow_dispatch:
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Terraform
+      uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616cedab698847 # v3.1.2
+      with:
+        terraform_version: "1.10.0"
 
-permissions:
-  contents: read
-  id-token: write
-
-jobs:
-  test-aws-authentication:
-    runs-on: [self-hosted, linux, x64]
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials using OIDC
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: arn:aws:iam::730335245469:role/GitHubActions-LittleLemon-Terraform-Dev
-          aws-region: ap-northeast-1
-          role-session-name: github-actions-oidc-test
-
-      - name: Verify AWS identity
-        run: aws sts get-caller-identity
-        
-      - name: Terraform Init - Dev
-        working-directory: project/terraform/environments/dev
-        run: |
-          terraform init -input=false
-
-      - name: Terraform Plan - Dev
-        working-directory: project/terraform/environments/dev
-        env:
-          TF_VAR_db_password: ${{ secrets.TF_VAR_DB_PASSWORD }}
-          TF_VAR_django_secret_key: ${{ secrets.TF_VAR_DJANGO_SECRET_KEY }}
-        run: |
-          terraform plan -input=false -lock-timeout=5m
+    - name: Terraform Apply
+      shell: bash
+      working-directory: ${{ inputs.module }}
+      run: |
+        terraform init
+        terraform workspace select ${{ inputs.workspace }} || terraform workspace new ${{ inputs.workspace }}
+        terraform apply -auto-approve
 </file>
 
-<file path="workflows/terraform-apply.yml">
-name: Terraform Apply
+<file path="workflows/terraform-plan/action.yml">
+name: "Terraform Plan"
+inputs:
+  module:
+    required: true
+    type: string
+  workspace:
+    required: true
+    type: string
 
-on:
-  # push:
-  #   branches:
-  #     - main
-  workflow_dispatch:
-    inputs:
-      environment:
-        description: "Environment to apply"
-        required: true
-        default: "prod"
-        type: choice
-        options:
-          - dev
-          - prod
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Terraform
+      uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616cedab698847 # v3.1.2
+      with:
+        terraform_version: "1.10.0"
 
-permissions:
-  contents: read
-  id-token: write
-
-env:
-  TF_VERSION: "1.9.8"
-  AWS_REGION: "ap-northeast-1"
-
-concurrency:
-  group: terraform-apply-${{ github.event.inputs.environment || 'prod' }}
-  cancel-in-progress: false
-
-jobs:
-  plan:
-    name: Plan before apply
-    runs-on: [self-hosted, linux, x64]
-
-    environment: ${{ github.event.inputs.environment || 'prod' }}-plan
-
-    outputs:
-      environment: ${{ steps.set-env.outputs.environment }}
-
-    env:
-      TF_VAR_db_password: ${{ secrets.TF_VAR_DB_PASSWORD }}
-      TF_VAR_django_secret_key: ${{ secrets.TF_VAR_DJANGO_SECRET_KEY }}
-      AWS_PROFILE: ""
-      AWS_DEFAULT_PROFILE: ""
-    steps:
-      - name: Set environment
-        id: set-env
-        run: echo "environment=${{ github.event.inputs.environment || 'prod' }}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::730335245469:role/GitHubActions-LittleLemon-Terraform-Dev
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Terraform init
-        run: terraform -chdir=environments/${{ steps.set-env.outputs.environment }} init -input=false
-
-      - name: Terraform plan
-        run: terraform -chdir=environments/${{ steps.set-env.outputs.environment }} plan -input=false -out=tfplan
-
-      - name: Upload plan artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: tfplan-${{ steps.set-env.outputs.environment }}
-          path: environments/${{ steps.set-env.outputs.environment }}/tfplan
-
-  apply:
-    name: Apply approved plan
-    runs-on: [self-hosted, linux, x64]
-
-    # Environment này nên bật required reviewers, đặc biệt là prod
-    environment: ${{ needs.plan.outputs.environment }}
-
-    env:
-      TF_VAR_db_password: ${{ secrets.TF_VAR_DB_PASSWORD }}
-      TF_VAR_django_secret_key: ${{ secrets.TF_VAR_DJANGO_SECRET_KEY }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::730335245469:role/GitHubActions-LittleLemon-Terraform-Dev
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Download plan artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: tfplan-${{ needs.plan.outputs.environment }}
-          path: environments/${{ needs.plan.outputs.environment }}
-
-      - name: Terraform init
-        run: terraform -chdir=environments/${{ needs.plan.outputs.environment }} init -input=false
-
-      - name: Terraform apply
-        run: terraform -chdir=environments/${{ needs.plan.outputs.environment }} apply -input=false tfplan
+    - name: Terraform Format & Validate & Plan
+      shell: bash
+      working-directory: ${{ inputs.module }}
+      run: |
+        terraform fmt -check -recursive
+        terraform init
+        terraform workspace select ${{ inputs.workspace }} || terraform workspace new ${{ inputs.workspace }}
+        terraform validate
+        terraform plan -no-color -out=tfplan
 </file>
 
-<file path="workflows/terraform-destroy.yml">
-name: Terraform Destroy
+<file path="workflows/azure-oidc.yml">
+name: Test - Azure OIDC Login
 
 on:
+  push:
+    branches: azure
   workflow_dispatch:
+
+# GHA-3: Phân quyền tối thiểu (Least-privilege)
+permissions:
+  id-token: write   # Bắt buộc để xin OIDC token từ GitHub
+  contents: read    # Chỉ đọc code, không cho sửa repo
+
+jobs:
+  test-login:
+    runs-on: ubuntu-latest
+    steps:
+      # GHA-3: Pin theo commit SHA thay vì @v4 để chống supply-chain attack
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Azure Login via OIDC
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Azure Access
+        run: az account show --query "{Name:name, Tenant:tenantId}" -o table
+</file>
+
+<file path="workflows/call-terraform.yaml">
+name: call - Terraform
+
+on:
+  workflow_call:
     inputs:
-      environment:
-        description: "Environment to destroy"
-        required: true
-        type: choice
-        options:
-          - dev
-          - prod
-      confirmation:
-        description: "Type DESTROY to confirm"
+      module:
         required: true
         type: string
-
-permissions:
-  contents: read
-  id-token: write
-
-env:
-  TF_VERSION: "1.9.8"
-  AWS_REGION: "ap-northeast-1"
+      workspace:
+        required: true
+        type: string
+      mode:
+        required: true
+        type: string # "plan" hoặc "apply"
+      environment_name:
+        required: false
+        type: string
+        default: ""
 
 jobs:
-  destroy:
-    name: Destroy ${{ inputs.environment }}
-    if: inputs.confirmation == 'DESTROY'
-    runs-on: [self-hosted, linux, x64]
-
-    environment: ${{ inputs.environment }}
-
+  terraform:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment_name != '' && inputs.environment_name || null }}
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+      - name: Azure Login via OIDC
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
         with:
-          terraform_version: ${{ env.TF_VERSION }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6
+      - name: Run Plan
+        if: inputs.mode == 'plan'
+        uses: ./.github/actions/terraform-plan
         with:
-          role-to-assume: arn:aws:iam::730335245469:role/GitHubActions-LittleLemon-Terraform-Dev
-          aws-region: ${{ vars.AWS_REGION }}
+          module: ${{ inputs.module }}
+          workspace: ${{ inputs.workspace }}
 
-      - name: Terraform Init
-        run: terraform init -input=false
-        working-directory: environments/${{ inputs.environment }}
-
-      - name: Terraform Destroy Plan
-        run: terraform plan -destroy -input=false -out=destroy.tfplan
-        working-directory: environments/${{ inputs.environment }}
-
-      - name: Terraform Destroy
-        run: terraform apply -input=false destroy.tfplan
-        working-directory: environments/${{ inputs.environment }}
+      - name: Run Apply
+        if: inputs.mode == 'apply'
+        uses: ./.github/actions/terraform-apply
+        with:
+          module: ${{ inputs.module }}
+          workspace: ${{ inputs.workspace }}
 </file>
 
-<file path="workflows/terraform-pr.yml">
-name: Terraform PR Checks
+<file path="workflows/pr-develop.yml">
+name: PULL REQUEST - develop
 
 on:
   pull_request:
-    branches:
-      - main
+    branches: azure
 
 permissions:
-  contents: read
-  pull-requests: write
   id-token: write
-
-env:
-  TF_VERSION: "1.9.8"
-  AWS_REGION: "ap-northeast-1"
+  contents: read
 
 jobs:
-  secret-scan:
-    name: Secret Scan
-    runs-on: [self-hosted, linux, x64]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+  Verify_Terraform_Config:
+    uses: ./.github/workflows/call-terraform.yaml
+    with:
+      module: infrastructure/Azure/devops-lab
+      workspace: dev
+      mode: plan
+</file>
 
-      - name: Gitleaks
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+<file path="workflows/push-develop.yaml">
+name: PUSH - develop
 
-  fmt-validate:
-    name: Format and Validate
-    runs-on: [self-hosted, linux, x64]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+on:
+  push:
+    branches: azure
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
+permissions:
+  id-token: write
+  contents: read
 
-      - name: Terraform fmt
-        run: terraform fmt -check -recursive
-
-      - name: Terraform validate
-        run: |
-          for dir in environments/*/; do
-            if [ -d "$dir" ]; then
-              echo "Validating $dir"
-              terraform -chdir="$dir" init -backend=false -input=false
-              terraform -chdir="$dir" validate
-            fi
-          done
-
-  lint-security:
-    name: Lint and Security Scan
-    runs-on: [self-hosted, linux, x64]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Setup TFLint
-        uses: terraform-linters/setup-tflint@v4
-        with:
-          tflint_version: latest
-
-      - name: TFLint
-        run: tflint --recursive
-
-      - name: Checkov
-        uses: bridgecrewio/checkov-action@master
-        with:
-          directory: .
-          framework: terraform
-          quiet: true
-
-      - name: Trivy config scan
-        uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: config
-          scan-ref: .
-          severity: HIGH,CRITICAL
-          exit-code: 1
-
-  plan:
-    name: Terraform Plan
-    runs-on: [self-hosted, linux, x64]
-    needs:
-      - secret-scan
-      - fmt-validate
-      - lint-security
-
-    # Chỉ chạy plan nếu PR không phải từ fork public.
-    if: github.event.pull_request.head.repo.full_name == github.repository
-
-    strategy:
-      matrix:
-        environment:
-          - dev
-          - prod
-
-    environment: ${{ matrix.environment }}-plan
-
-    env:
-      TF_VAR_db_password: ${{ secrets.TF_VAR_DB_PASSWORD }}
-      TF_VAR_django_secret_key: ${{ secrets.TF_VAR_DJANGO_SECRET_KEY }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Terraform init
-        run: terraform -chdir=environments/${{ matrix.environment }} init -input=false
-
-      - name: Terraform plan
-        run: terraform -chdir=environments/${{ matrix.environment }} plan -input=false -out=tfplan
-
-      - name: Convert plan to JSON
-        run: terraform -chdir=environments/${{ matrix.environment }} show -json tfplan > plan.json
-
-      - name: Upload tfplan
-        uses: actions/upload-artifact@v4
-        with:
-          name: tfplan-${{ matrix.environment }}
-          path: environments/${{ matrix.environment }}/tfplan
-
-      - name: Upload plan JSON
-        uses: actions/upload-artifact@v4
-        with:
-          name: planjson-${{ matrix.environment }}
-          path: environments/${{ matrix.environment }}/plan.json
-
-  infracost:
-    name: Infracost Diff
-    runs-on: [self-hosted, linux, x64]
-    needs: plan
-
-    if: github.event.pull_request.head.repo.full_name == github.repository
-
-    strategy:
-      matrix:
-        environment:
-          - dev
-          - prod
-
-    environment: ${{ matrix.environment }}-plan
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Download plan JSON
-        uses: actions/download-artifact@v4
-        with:
-          name: planjson-${{ matrix.environment }}
-          path: environments/${{ matrix.environment }}
-
-      - name: Infracost comment
-        uses: infracost/infracost-action@v0
-        with:
-          api-key: ${{ secrets.INFRACOST_API_KEY }}
-          path: environments/${{ matrix.environment }}/plan.json
-          behavior: update
+jobs:
+  Apply_Terraform_Config:
+    uses: ./.github/workflows/call-terraform.yaml
+    with:
+      module: infrastructure/Azure/devops-lab
+      workspace: dev
+      mode: apply
+      environment_name: Azure/dev # Khớp với Environment có Approval Gate
 </file>
 
 </files>
