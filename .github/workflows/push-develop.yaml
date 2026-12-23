@@ -2,7 +2,7 @@ name: PUSH - develop
 
 on:
   push:
-    branches: [develop]
+    branches: azure
 
 permissions:
   id-token: write
