@@ -1,0 +1,17 @@
+name: PULL REQUEST - develop
+
+on:
+  pull_request:
+    branches: [develop]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  Verify_Terraform_Config:
+    uses: ./.github/workflows/call-terraform.yaml
+    with:
+      module: infrastructure/Azure/devops-lab
+      workspace: dev
+      mode: plan
