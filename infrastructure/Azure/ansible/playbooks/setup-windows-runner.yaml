@@ -1,0 +1,12 @@
+- name: Setup Windows GHA Runner Image
+  hosts: all
+  tasks:
+    - name: Create runner directory
+      ansible.windows.win_file:
+        path: C:\actions-runner
+        state: directory
+
+    - name: Install Git via Chocolatey
+      chocolatey.chocolatey.win_chocolatey:
+        name: [git, azure-cli]
+        state: present

@@ -1,0 +1,15 @@
+- name: Setup Ubuntu GHA Runner Image
+  hosts: all
+  become: true
+  tasks:
+    - name: Install base packages (git, jq, curl, az-cli)
+      apt:
+        update_cache: true
+        name: [git, jq, curl, unzip]
+        state: present
+
+    - name: Create runner directory
+      file:
+        path: /opt/actions-runner
+        state: directory
+        mode: "0755"
