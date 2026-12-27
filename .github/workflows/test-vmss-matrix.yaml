@@ -1,0 +1,35 @@
+name: TEST - VMSS Self-Hosted Matrix (Linux + Windows)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-runners:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runs_on: [self-hosted, azure, linux, ghalab-vmss]
+          - os: windows
+            runs_on: [self-hosted, azure, windows, ghalab-vmss]
+    runs-on: ${{ matrix.runs_on }}
+    steps:
+      - name: Verify Linux Runner & cloud-init (PK-2)
+        if: matrix.os == 'linux'
+        run: |
+          echo "=== Hostname: $(hostname) ==="
+          cloud-init status --long
+          cat /etc/profile.d/github-actions-runner.sh
+          tail -n 20 /var/log/cloud-init-output.log
+
+      - name: Verify Windows Runner (GHA-4/5)
+        if: matrix.os == 'windows'
+        shell: powershell
+        run: |
+          Write-Host "=== Hostname: $env:COMPUTERNAME ==="
+          git --version
+          az version
