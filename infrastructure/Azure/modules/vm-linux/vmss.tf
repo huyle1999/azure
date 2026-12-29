@@ -8,7 +8,9 @@ locals {
 
 resource "azurerm_linux_virtual_machine_scale_set" "vmss" {
   count = !var.vmss.ignore_changed_capacity ? 1 : 0
-
+  depends_on = [
+    azapi_resource_action.encryption_at_host
+  ]
   name                       = "vmss_${local.base_name_and_stage}"
   computer_name_prefix       = "vmssi-${substr(replace(var.base_name, "-", ""), 0, 12)}"
   tags                       = local.tags

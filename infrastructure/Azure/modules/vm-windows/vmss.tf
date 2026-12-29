@@ -10,7 +10,9 @@ locals {
 
 resource "azurerm_windows_virtual_machine_scale_set" "vmss" {
   count = !var.vmss.ignore_changed_capacity ? 1 : 0
-
+  depends_on = [
+    azapi_resource_action.encryption_at_host
+  ]
   name                       = "vmss_${local.base_name_and_stage}"
   computer_name_prefix       = local.win_prefix
   tags                       = local.tags
