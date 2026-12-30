@@ -18,7 +18,7 @@ module "gha-runner-linux" {
     resource_group_name = azurerm_resource_group.rg.name
     vnet = {
       name          = azurerm_virtual_network.vnet.name
-      address_space = azurerm_virtual_network.vnet.address_space[0]
+      address_space = tolist(azurerm_virtual_network.vnet.address_space)[0]
     }
     subnet = {
       create = true
@@ -64,7 +64,7 @@ module "gha-runner-windows" {
     resource_group_name = azurerm_resource_group.rg.name
     vnet = {
       name          = azurerm_virtual_network.vnet.name
-      address_space = azurerm_virtual_network.vnet.address_space[0]
+      address_space = tolist(azurerm_virtual_network.vnet.address_space)[0]
     }
     subnet = {
       create = true
