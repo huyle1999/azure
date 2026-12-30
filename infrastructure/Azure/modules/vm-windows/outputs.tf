@@ -22,7 +22,11 @@ output "subnet" {
 
 output "service_principal" {
   value = {
-    id   = local.active_vmss.identity[0].principal_id
+    id = (
+      var.vm.identity.type == "UserAssigned"
+      ? azurerm_user_assigned_identity.vmss[0].principal_id
+      : local.active_vmss.identity[0].principal_id
+    )
     type = local.active_vmss.identity[0].type
   }
 }

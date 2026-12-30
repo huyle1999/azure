@@ -11,7 +11,9 @@ locals {
 resource "azurerm_windows_virtual_machine_scale_set" "vmss" {
   count = !var.vmss.ignore_changed_capacity ? 1 : 0
   depends_on = [
-    azapi_resource_action.encryption_at_host
+    azapi_resource_action.encryption_at_host,
+    azurerm_role_assignment.kv_secret_user,
+    azurerm_role_assignment.custom,
   ]
   name                       = "vmss_${local.base_name_and_stage}"
   computer_name_prefix       = local.win_prefix
@@ -32,7 +34,8 @@ resource "azurerm_windows_virtual_machine_scale_set" "vmss" {
   }
 
   identity {
-    type = var.vm.identity.type
+    type         = var.vm.identity.type
+    identity_ids = var.vm.identity.type == "UserAssigned" ? [azurerm_user_assigned_identity.vmss[0].id] : null
   }
 
   network_interface {
@@ -58,7 +61,11 @@ resource "azurerm_windows_virtual_machine_scale_set" "vmss" {
       type                 = "CustomScriptExtension"
       type_handler_version = "1.10"
       settings = jsonencode({
-        commandToExecute = var.vm.bootstrap_command
+        commandToExecute = replace(
+          var.vm.bootstrap_command,
+          "__IDENTITY_CLIENT_ID__",
+          try(azurerm_user_assigned_identity.vmss[0].client_id, "")
+        )
       })
     }
   }
@@ -66,6 +73,11 @@ resource "azurerm_windows_virtual_machine_scale_set" "vmss" {
 
 resource "azurerm_windows_virtual_machine_scale_set" "vmss_ignore_capacity" {
   count = var.vmss.ignore_changed_capacity ? 1 : 0
+  depends_on = [
+    azapi_resource_action.encryption_at_host,
+    azurerm_role_assignment.kv_secret_user,
+    azurerm_role_assignment.custom,
+  ]
 
   lifecycle {
     ignore_changes = [instances]
@@ -90,7 +102,8 @@ resource "azurerm_windows_virtual_machine_scale_set" "vmss_ignore_capacity" {
   }
 
   identity {
-    type = var.vm.identity.type
+    type         = var.vm.identity.type
+    identity_ids = var.vm.identity.type == "UserAssigned" ? [azurerm_user_assigned_identity.vmss[0].id] : null
   }
 
   network_interface {
@@ -116,7 +129,11 @@ resource "azurerm_windows_virtual_machine_scale_set" "vmss_ignore_capacity" {
       type                 = "CustomScriptExtension"
       type_handler_version = "1.10"
       settings = jsonencode({
-        commandToExecute = var.vm.bootstrap_command
+        commandToExecute = replace(
+          var.vm.bootstrap_command,
+          "__IDENTITY_CLIENT_ID__",
+          try(azurerm_user_assigned_identity.vmss[0].client_id, "")
+        )
       })
     }
   }
