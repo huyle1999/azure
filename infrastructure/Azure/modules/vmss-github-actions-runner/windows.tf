@@ -44,7 +44,7 @@ module "vmss-windows" {
       "$pat = az keyvault secret show --vault-name '${var.key_vault.name}' --name 'gha-runner-pat' --query value -o tsv;",
       "$tok = (Invoke-RestMethod -Method Post -Uri 'https://api.github.com/repos/${var.github_actions_runner.repo}/actions/runners/registration-token' -Headers @{Authorization=('token ' + $pat); Accept='application/vnd.github+json'}).token;",
       "cd C:\\actions-runner;",
-      "if (-not (Test-Path .\\config.cmd)) { Invoke-WebRequest -Uri 'https://github.com/actions/runner/releases/download/v2.321.0/actions-runner-win-x64-2.321.0.zip' -OutFile runner.zip; Expand-Archive runner.zip -DestinationPath . -Force };",
+      "Invoke-WebRequest -Uri 'https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-win-x64-2.339.1.zip' -OutFile runner.zip; Expand-Archive runner.zip -DestinationPath . -Force;",
       ".\\config.cmd --unattended --replace --url 'https://github.com/${var.github_actions_runner.repo}' --token $tok --name $env:COMPUTERNAME --labels '${local.win_labels}' ${local.win_ephemeral_flag} --runasservice\""
     ])
   }

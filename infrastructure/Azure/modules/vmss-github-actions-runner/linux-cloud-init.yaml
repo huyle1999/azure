@@ -21,7 +21,7 @@ runcmd:
     # 1. Đảm bảo có Azure CLI & đăng nhập bằng Managed Identity (retry nhẹ chờ RBAC)
     command -v az >/dev/null 2>&1 || curl -sL https://aka.ms/InstallAzureCLIDeb | bash
     for i in $(seq 1 10); do
-      az login --identity --output none && break
+      az login --identity --allow-no-subscriptions --output none
       sleep 10
     done
 
@@ -34,9 +34,8 @@ runcmd:
 
     # 3. Tải & cấu hình Runner (tận dụng /opt/actions-runner đã tạo ở Chặng 4)
     cd /opt/actions-runner
-    if [ ! -f ./config.sh ]; then
-      curl -fsSL https://github.com/actions/runner/releases/download/v2.321.0/actions-runner-linux-x64-2.321.0.tar.gz | tar xz
-    fi
+    curl -fsSL https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-linux-x64-2.339.1.tar.gz | tar xz
+
     chown -R ${VM_USER}:${VM_USER} /opt/actions-runner
 
     EPHEMERAL_FLAG=""
