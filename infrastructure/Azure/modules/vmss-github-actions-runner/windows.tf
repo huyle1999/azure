@@ -35,12 +35,12 @@ module "vmss-windows" {
     image = {
       id = "${var.vm.image.id}/versions/${var.vm.image.version}"
     }
-    identity = { type = "SystemAssigned" }
+    identity = { type = "UserAssigned" }
     bootstrap_command = join(" ", [
       "powershell -ExecutionPolicy Unrestricted -Command",
       "\"$ErrorActionPreference='Stop';",
       "$env:Path += ';C:\\Program Files\\Microsoft SDKs\\Azure\\CLI2\\wbin;C:\\Program Files (x86)\\Microsoft SDKs\\Azure\\CLI2\\wbin';",
-      "az login --identity --output none;",
+      "az login --identity --client-id '__IDENTITY_CLIENT_ID__' --allow-no-subscriptions --output none;",
       "$pat = az keyvault secret show --vault-name '${var.key_vault.name}' --name 'gha-runner-pat' --query value -o tsv;",
       "$tok = (Invoke-RestMethod -Method Post -Uri 'https://api.github.com/repos/${var.github_actions_runner.repo}/actions/runners/registration-token' -Headers @{Authorization=('token ' + $pat); Accept='application/vnd.github+json'}).token;",
       "cd C:\\actions-runner;",

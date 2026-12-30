@@ -25,6 +25,14 @@ locals {
 
 data "azurerm_client_config" "current" {}
 
+resource "azurerm_user_assigned_identity" "vmss" {
+  count               = var.vm.identity.type == "UserAssigned" ? 1 : 0
+  name                = "id-vmss_${local.base_name_and_stage}"
+  resource_group_name = azurerm_resource_group.rg.name
+  location            = azurerm_resource_group.rg.location
+  tags                = local.tags
+}
+
 resource "azurerm_resource_group" "rg" {
   name = "${
     var.resource_group_name != null
