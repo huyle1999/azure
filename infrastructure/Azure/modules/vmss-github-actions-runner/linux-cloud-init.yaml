@@ -15,8 +15,8 @@ write_files:
 
 runcmd:
   - |
-    set -euo pipefail
-    source /etc/profile.d/github-actions-runner.sh
+    set -eu
+    . /etc/profile.d/github-actions-runner.sh
 
     # 1. Đảm bảo có Azure CLI & đăng nhập bằng Managed Identity (retry nhẹ chờ RBAC)
     command -v az >/dev/null 2>&1 || curl -sL https://aka.ms/InstallAzureCLIDeb | bash
