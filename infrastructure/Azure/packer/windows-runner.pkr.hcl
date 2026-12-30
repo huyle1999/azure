@@ -1,8 +1,16 @@
+variable "subscription_id" {
+  type = string
+}
+
+variable "image_version" {
+  type    = string
+  default = "1.0.0"
+}
 source "azure-arm" "windows" {
   use_azure_cli_auth = true
   subscription_id    = var.subscription_id
   location           = "eastasia"
-  vm_size            = "Standard_B2ms"
+  vm_size            = "Standard_B2als_v2"
 
   os_type         = "Windows"
   image_publisher = "MicrosoftWindowsServer"
@@ -28,12 +36,28 @@ source "azure-arm" "windows" {
 build {
   sources = ["source.azure-arm.windows"]
 
-  provisioner "ansible" {
-    playbook_file   = "../ansible/playbooks/setup-windows-runner.yaml"
-    use_proxy       = false
-    extra_arguments = ["-e", "ansible_winrm_server_cert_validation=ignore"]
+  # 1. Bật WinRM Basic Auth trực tiếp bằng kết nối Packer đang có
+  provisioner "powershell" {
+    inline = [
+      "Set-Item -Path WSMan:\\localhost\\Service\\Auth\\Basic -Value $true"
+    ]
   }
 
+  # 2. Chạy Ansible với đầy đủ user + cấu hình WinRM
+  provisioner "ansible" {
+    playbook_file = "../ansible/playbooks/setup-windows-runner.yaml"
+    user          = "packer"
+    use_proxy     = false
+    extra_arguments = [
+      "-e", "ansible_user=packer",
+      "-e", "ansible_connection=winrm",
+      "-e", "ansible_winrm_scheme=https",
+      "-e", "ansible_winrm_server_cert_validation=ignore",
+      "-e", "ansible_winrm_transport=basic"
+    ]
+  }
+
+  # 3. Sysprep (lưu ý: chỉ dùng 2 dấu \\ thay vì 4 dấu \\\\)
   provisioner "powershell" {
     inline = [
       "& $env:SystemRoot\\System32\\Sysprep\\Sysprep.exe /oobe /generalize /quiet /quit /mode:vm",

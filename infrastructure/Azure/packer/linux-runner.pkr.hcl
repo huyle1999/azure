@@ -5,16 +5,21 @@ packer {
   }
 }
 
-variable "subscription_id" { type = string }
-variable "image_version"   { type = string, default = "1.0.0" }
+variable "subscription_id" {
+  type = string
+}
+variable "image_version" {
+  type    = string
+  default = "1.0.0"
+}
 
 source "azure-arm" "ubuntu" {
   use_azure_cli_auth = true
   subscription_id    = var.subscription_id
-
+  managed_image_name                = "packer-linux-runner"
   managed_image_resource_group_name = "rg-ghalab-dev"
   location                          = "eastasia"
-  vm_size                           = "Standard_B2s"
+  vm_size                           = "Standard_B2als_v2"
 
   os_type         = "Linux"
   image_publisher = "Canonical"
@@ -37,11 +42,21 @@ build {
 
   provisioner "ansible" {
     playbook_file = "../ansible/playbooks/setup-linux-runner.yaml"
+    user          = "packer" # <--- Thêm dòng này!
+  
+    ansible_env_vars = [
+      "ANSIBLE_LOCAL_TEMP=/mnt/packer-data/ansible",
+      "ANSIBLE_REMOTE_TEMP=/tmp/ansible"
+    ]
+    extra_arguments = [
+      "-e", "ansible_ssh_transfer_method=piped",
+      "--become",
+      "--become-user=root"
+    ] # fixx
   }
-
   # Bắt buộc sysprep/deprovision trên Linux trước khi chụp ảnh
   provisioner "shell" {
-    inline = ["/usr/sbin/waagent -force -deprovision+user && export HISTSIZE=0 && sync"]
+    inline          = ["/usr/sbin/waagent -force -deprovision+user && export HISTSIZE=0 && sync"]
     execute_command = "chmod +x {{ .Path }}; {{ .Vars }} sudo -E sh '{{ .Path }}'"
   }
 }

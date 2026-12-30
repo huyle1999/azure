@@ -1,0 +1,54 @@
+#cloud-config
+package_update: false
+package_upgrade: false
+
+write_files:
+  - path: /etc/profile.d/github-actions-runner.sh
+    permissions: "0644"
+    owner: root:root
+    content: |
+      export GHA_RUNNER_NAME="${GHA_RUNNER_NAME}"
+      export GHA_RUNNER_LABELS="${GHA_RUNNER_LABELS}"
+      export GHA_RUNNER_EPHEMERAL="${tobool(GHA_RUNNER_EPHEMERAL)}"
+      export GHA_REPO="${GHA_REPO}"
+      export KV_NAME="${KV_NAME}"
+
+runcmd:
+  - |
+    set -euo pipefail
+    source /etc/profile.d/github-actions-runner.sh
+
+    # 1. Đảm bảo có Azure CLI & đăng nhập bằng Managed Identity (retry nhẹ chờ RBAC)
+    command -v az >/dev/null 2>&1 || curl -sL https://aka.ms/InstallAzureCLIDeb | bash
+    for i in $(seq 1 10); do
+      az login --identity --output none && break
+      sleep 10
+    done
+
+    # 2. Kéo PAT từ Key Vault & xin Registration Token ngắn hạn từ GitHub
+    PAT=$(az keyvault secret show --vault-name "$KV_NAME" --name "gha-runner-pat" --query value -o tsv)
+    REG_TOKEN=$(curl -fsSL -X POST \
+      -H "Authorization: token $PAT" \
+      -H "Accept: application/vnd.github+json" \
+      "https://api.github.com/repos/$GHA_REPO/actions/runners/registration-token" | jq -r .token)
+
+    # 3. Tải & cấu hình Runner (tận dụng /opt/actions-runner đã tạo ở Chặng 4)
+    cd /opt/actions-runner
+    if [ ! -f ./config.sh ]; then
+      curl -fsSL https://github.com/actions/runner/releases/download/v2.321.0/actions-runner-linux-x64-2.321.0.tar.gz | tar xz
+    fi
+    chown -R ${VM_USER}:${VM_USER} /opt/actions-runner
+
+    EPHEMERAL_FLAG=""
+    if [ "$GHA_RUNNER_EPHEMERAL" = "true" ]; then
+      EPHEMERAL_FLAG="--ephemeral"
+    fi
+
+    su --login ${VM_USER} --command "cd /opt/actions-runner && ./config.sh --unattended --replace \
+      --url https://github.com/$GHA_REPO \
+      --token $REG_TOKEN \
+      --name \"$GHA_RUNNER_NAME\" \
+      --labels \"$GHA_RUNNER_LABELS\" $EPHEMERAL_FLAG"
+
+    ./svc.sh install ${VM_USER}
+    ./svc.sh start
