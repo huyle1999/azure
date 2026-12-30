@@ -1,5 +1,5 @@
 locals {
-  gha_repo = "huyle1999/my-azure-gha-platform"
+  gha_repo = "huyle1999/azure"
 }
 
 module "gha-runner-linux" {
